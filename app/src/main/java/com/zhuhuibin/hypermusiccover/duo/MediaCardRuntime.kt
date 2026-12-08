@@ -747,9 +747,18 @@ object MediaCardRuntime {
             overlay?.takeIf { overlayMode in 1..2 }?.let { view -> runCatching { flowApi?.pause(view) } }
             val previousOverlay = overlay
             staticArtwork.detach { (previousOverlay as? ImageView)?.setImageDrawable(null) }
-            (previousOverlay?.parent as? ViewGroup)?.removeView(previousOverlay)
             overlay = null
             overlayMode = -1
+            if (previousOverlay != null) {
+                val parent = previousOverlay.parent as? ViewGroup
+                if (parent != null) {
+                    MediaOverlayDetacher.detach(
+                        hideOverlay = { previousOverlay.visibility = View.GONE },
+                        removeNow = { (previousOverlay.parent as? ViewGroup)?.removeView(previousOverlay) },
+                        postRemove = { action -> main.post(action) },
+                    )
+                }
+            }
             background?.let { bg -> backgroundAlpha.release(bg.alpha) { bg.alpha = it } }
             resumeNative()
         }
@@ -829,5 +838,22 @@ internal class MediaStaticArtworkSlot<B> {
     fun detach(clearViewDrawable: () -> Unit) {
         clearViewDrawable()
         current = null
+    }
+}
+
+/**
+ * Always hides a retired sibling overlay synchronously and posts ViewGroup.removeView to the main
+ * looper. HyperOS invokes controller detach() from an earlier child's onViewDetachedFromWindow
+ * while both the sibling overlay and its parent still report isAttachedToWindow == true, and
+ * ViewGroup.dispatchDetachedFromWindow caches mChildrenCount before walking mChildren.
+ */
+internal object MediaOverlayDetacher {
+    fun detach(
+        hideOverlay: () -> Unit,
+        removeNow: () -> Unit,
+        postRemove: (() -> Unit) -> Unit,
+    ) {
+        hideOverlay()
+        postRemove(removeNow)
     }
 }

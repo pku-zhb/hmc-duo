@@ -107,4 +107,42 @@ class MediaCardConfigTest {
         assertFalse(first.recycled)
         assertFalse(second.recycled)
     }
+    @Test fun detachingOverlayFromEarlierSiblingControllerDetachNeverMutatesChildArrayMidTraversal() {
+        class FakeView(val name: String, var attached: Boolean = true, var hidden: Boolean = false, var onDetach: (() -> Unit)? = null)
+        val posted = mutableListOf<() -> Unit>()
+        val bg = FakeView("mediaBg")
+        val overlay = FakeView("customOverlay")
+        val album = FakeView("albumImageView")
+        val title = FakeView("titleText")
+        val children = arrayOf<FakeView?>(bg, overlay, album, title)
+        var childCount = 4
+        fun removeView(target: FakeView) {
+            val at = (0 until childCount).firstOrNull { children[it] === target } ?: return
+            for (i in at until childCount - 1) children[i] = children[i + 1]
+            children[childCount - 1] = null
+            childCount--
+        }
+        // HyperOS MiuiMediaViewControllerImpl.detach() fires when child[0] detaches, while
+        // overlay (child[1]) and parent still report isAttachedToWindow == true.
+        bg.onDetach = {
+            assertTrue(overlay.attached)
+            MediaOverlayDetacher.detach(
+                hideOverlay = { overlay.hidden = true },
+                removeNow = { removeView(overlay) },
+                postRemove = { posted += it },
+            )
+        }
+        val cachedCount = childCount
+        for (i in 0 until cachedCount) {
+            val child = children[i]!!
+            child.attached = false
+            child.onDetach?.invoke()
+        }
+        assertTrue(overlay.hidden)
+        assertEquals(4, childCount)
+        assertEquals(1, posted.size)
+        posted.single().invoke()
+        assertEquals(3, childCount)
+        assertFalse((0 until childCount).any { children[it] === overlay })
+    }
 }

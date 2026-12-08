@@ -42,8 +42,15 @@ internal class MediaIslandTheme {
     }
 
     fun restore() {
-        black?.get()?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        val layer = black?.get()
         black = null
+        if (layer != null) {
+            MediaOverlayDetacher.detach(
+                hideOverlay = { layer.visibility = View.GONE },
+                removeNow = { (layer.parent as? ViewGroup)?.removeView(layer) },
+                postRemove = { action -> android.os.Handler(android.os.Looper.getMainLooper()).post(action) },
+            )
+        }
     }
 
     /**
