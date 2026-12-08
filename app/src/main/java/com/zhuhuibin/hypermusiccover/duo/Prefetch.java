@@ -468,7 +468,8 @@ final class Prefetch {
     // ------------------------------------------------------------------ internals
 
     private static boolean readQueue(MediaController c) {
-        String pkg = c.getPackageName();
+        String pkg = Main.controllerPackage(c);
+        if (pkg.isEmpty()) return true;
         if (sPkg != null && !sPkg.equals(pkg)) {
             // Another player's past is not this one's.
             synchronized (sHistory) {
@@ -531,7 +532,7 @@ final class Prefetch {
 
     /** One short retry (twice at most), never a polling loop. Runs on the existing worker. */
     private static void scheduleSpotifyQueueRetry(final MediaController controller) {
-        if (controller == null || !"com.spotify.music".equals(controller.getPackageName())
+        if (controller == null || !"com.spotify.music".equals(Main.controllerPackage(controller))
                 || sSpotifyQueueRetry != null || sSpotifyQueueRetryCount >= SPOTIFY_QUEUE_RETRIES) {
             return;
         }

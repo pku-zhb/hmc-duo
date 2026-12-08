@@ -85,7 +85,7 @@ final class LocalLyrics {
     static String describe(Context ctx, MediaController c) {
         StringBuilder sb = new StringBuilder();
         sb.append("ctx=").append(ctx == null ? "null" : "ok");
-        sb.append(" session=").append(c == null ? "null" : c.getPackageName());
+        sb.append(" session=").append(c == null ? "null" : Main.controllerPackageOr(c, "dead"));
         if (ctx == null || c == null) {
             return sb.toString();
         }

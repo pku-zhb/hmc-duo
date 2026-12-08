@@ -321,7 +321,8 @@ final class TrackName {
             return "";
         }
         try {
-            return songKey(c.getPackageName(), Main.sessionMetadata(c));
+            String pkg = Main.controllerPackage(c);
+            return pkg.isEmpty() ? "" : songKey(pkg, Main.sessionMetadata(c));
         } catch (Throwable t) {
             return "";
         }
@@ -407,7 +408,8 @@ final class TrackName {
             return;
         }
         try {
-            note(c.getPackageName(), Main.sessionMetadata(c));
+            String pkg = Main.controllerPackage(c);
+            if (!pkg.isEmpty()) note(pkg, Main.sessionMetadata(c));
         } catch (Throwable ignored) {
         }
     }

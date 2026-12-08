@@ -582,7 +582,7 @@ final class LyricSource {
      * a while to turn up" this fixed.
      */
     private static String dirFor(MediaController c) {
-        return dirForPackage(c == null ? "" : c.getPackageName());
+        return dirForPackage(Main.controllerPackage(c));
     }
 
     /**
@@ -852,7 +852,7 @@ final class LyricSource {
      * parses a few tens of kilobytes on it.
      */
     static void load(final MediaController c, final Callback cb) {
-        final String pkg = c == null ? "?" : c.getPackageName();
+        final String pkg = c == null ? "?" : Main.controllerPackageOr(c, "?");
 
         // Not lyricInfoOf: at a track change the field routinely still holds the song before
         // this one, and believing it is what cost five songs their lyrics. See infoFor().
@@ -1507,7 +1507,7 @@ final class LyricSource {
             String title = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_TITLE);
             String artist = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_ARTIST);
             List<LyricLine> lines = LyriconSource.linesFor(title, artist,
-                    c == null ? null : c.getPackageName());
+                    c == null ? null : Main.controllerPackage(c));
             if (lines == null || lines.isEmpty()) {
                 return;
             }
@@ -1870,14 +1870,15 @@ final class LyricSource {
     @SuppressWarnings("deprecation")
     static String dumpMetadata(MediaController c) {
         if (c == null) return "no session being watched";
+        String pkg = Main.controllerPackageOr(c, "dead session");
         MediaMetadata md;
         try {
             md = c.getMetadata();
         } catch (Throwable t) {
-            return c.getPackageName() + ": getMetadata threw " + t;
+            return pkg + ": getMetadata threw " + t;
         }
-        if (md == null) return c.getPackageName() + ": no metadata";
-        StringBuilder sb = new StringBuilder(c.getPackageName());
+        if (md == null) return pkg + ": no metadata";
+        StringBuilder sb = new StringBuilder(pkg);
         sb.append('\n');
         java.util.Set<String> keys;
         try {

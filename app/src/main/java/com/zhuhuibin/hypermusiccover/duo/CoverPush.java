@@ -212,7 +212,9 @@ final class CoverPush {
         // does not hold both ends of the fade - after its own restart, most of all. Never with
         // the display off: the frames would be composed and uploaded into a screen nobody is
         // looking at, and the clock is not springing either.
-        out.putExtra("fade", Main.sFadeWp && Main.screenOn());
+        out.putExtra("fade", WallpaperHandoffPolicy.fadeWallpaperPush(
+                Main.sFadeWp, Main.screenOn(), Main.keyguardLocked(),
+                MiniPlayerScene.INSTANCE.getKeyguardGoingAway()));
         if (!on) {
             CoverCardLayer.clear();
             if (Main.sVideoWallpaper) showVideoCover(ctx, false, null, null, 0, gen, key);

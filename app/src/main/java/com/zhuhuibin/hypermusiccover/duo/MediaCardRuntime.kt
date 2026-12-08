@@ -281,7 +281,7 @@ object MediaCardRuntime {
         private val renders = MediaRenderGeneration()
         var overlay: View? = null
         var overlayMode = -1
-        var rendered: Bitmap? = null
+        private val staticArtwork = MediaStaticArtworkSlot<Bitmap>()
         var rotation: ObjectAnimator? = null
         @Volatile var disposed = false
         var imageVisibility: Int? = null
@@ -575,12 +575,11 @@ object MediaCardRuntime {
             if (overlay !is ImageView) { removeOverlay(false); attachOverlay(ImageView(album.context).apply { scaleType = ImageView.ScaleType.FIT_XY }); overlayMode = -1 }
             val view = overlay as? ImageView ?: run { bitmap.recycle(); return }
             val drawable = BitmapDrawable(view.resources, bitmap)
-            val old = rendered?.let { BitmapDrawable(view.resources, it) }
+            val old = staticArtwork.attach(bitmap)?.let { BitmapDrawable(view.resources, it) }
             if (on(scope, "animate") && old != null) {
                 view.setImageDrawable(TransitionDrawable(arrayOf(old, drawable)).apply { isCrossFadeEnabled = true; startTransition(250) })
             } else view.setImageDrawable(drawable)
-            // Do not recycle: the transition may first draw much later when the shade opens.
-            rendered = bitmap
+            // Do not recycle: the transition or disappearing view may still draw on RenderThread.
             foreground(colors.textPrimary, colors.textSecondary)
         }
 
@@ -746,11 +745,12 @@ object MediaCardRuntime {
             lastMotion = null; lastTone = null
             (overlay as? MediaFlowBackgroundView)?.update(tone = tone(), playing = false)
             overlay?.takeIf { overlayMode in 1..2 }?.let { view -> runCatching { flowApi?.pause(view) } }
-            (overlay?.parent as? ViewGroup)?.removeView(overlay)
+            val previousOverlay = overlay
+            staticArtwork.detach { (previousOverlay as? ImageView)?.setImageDrawable(null) }
+            (previousOverlay?.parent as? ViewGroup)?.removeView(previousOverlay)
             overlay = null
             overlayMode = -1
             background?.let { bg -> backgroundAlpha.release(bg.alpha) { bg.alpha = it } }
-            rendered?.let { if (!it.isRecycled) it.recycle() }; rendered = null
             resumeNative()
         }
 
@@ -813,4 +813,21 @@ object MediaCardRuntime {
 
     private fun field(owner: Any?, name: String): Any? = if (owner == null) null else runCatching { Xp.getObjectField(owner, name) }.getOrNull()
     private inline fun safely(stage: String, action: () -> Unit) { try { action() } catch (t: Throwable) { Xp.w("Media card $stage failed: $t") } }
+}
+
+/** Tracks the bitmap handed to a static overlay ImageView; RenderThread owns its final draw lifetime. */
+internal class MediaStaticArtworkSlot<B> {
+    var current: B? = null
+        private set
+
+    fun attach(next: B): B? {
+        val previous = current
+        current = next
+        return previous
+    }
+
+    fun detach(clearViewDrawable: () -> Unit) {
+        clearViewDrawable()
+        current = null
+    }
 }

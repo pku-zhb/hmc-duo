@@ -49,4 +49,14 @@ public class ArtworkTrackIdentityTest {
         assertEquals("", ArtworkTrackIdentity.entryKey(null, "com.netease.cloudmusic||张杰|明天过后"));
         assertEquals("", ArtworkTrackIdentity.entryKey("com.netease.cloudmusic|null|张杰", ""));
     }
+
+    @Test public void deadSessionNullPackageNeverProducesNullOrNullPrefixedTrackKeys() {
+        assertEquals("", ArtworkTrackIdentity.sessionKey(null, false, null, null, null));
+        assertEquals("", ArtworkTrackIdentity.sessionKey(null, true, "天下", "张杰", "明天过后"));
+        assertEquals("", ArtworkTrackIdentity.sessionKey("", true, "天下", "张杰", "明天过后"));
+        assertEquals("", ArtworkTrackIdentity.entryKey("", "null|天下|张杰|明天过后"));
+        assertEquals("", ArtworkTrackIdentity.activeKey("", null));
+        assertEquals("", ArtworkTrackIdentity.activeKey("", "null|天下|张杰|明天过后"));
+        assertEquals("com.foo|null|null", ArtworkTrackIdentity.activeKey("com.foo|null|null", "com.foo"));
+    }
 }

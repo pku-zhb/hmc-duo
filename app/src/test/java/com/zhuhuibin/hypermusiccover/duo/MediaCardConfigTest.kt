@@ -90,4 +90,21 @@ class MediaCardConfigTest {
         for (flow in 1..3) assertTrue(MediaCardConfig.customBackground(0, flow))
         for (style in 1..5) assertTrue(MediaCardConfig.customBackground(style, 0))
     }
+    @Test fun detachingAStaticOverlayClearsTheViewDrawableWithoutRecyclingAttachedBitmaps() {
+        class FakeBitmap(var recycled: Boolean = false)
+        val first = FakeBitmap()
+        val second = FakeBitmap()
+        val slot = MediaStaticArtworkSlot<FakeBitmap>()
+        var boundDrawable: Any? = "drawable-1"
+        assertNull(slot.attach(first))
+        assertSame(first, slot.current)
+        assertSame(first, slot.attach(second))
+        assertFalse(first.recycled)
+        boundDrawable = "transition-1-to-2"
+        slot.detach { boundDrawable = null }
+        assertNull(boundDrawable)
+        assertNull(slot.current)
+        assertFalse(first.recycled)
+        assertFalse(second.recycled)
+    }
 }

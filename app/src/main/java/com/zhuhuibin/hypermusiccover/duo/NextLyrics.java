@@ -108,7 +108,7 @@ final class NextLyrics {
         }
 
         boolean matches(MediaController controller) {
-            if (controller == null || !pkg.equals(controller.getPackageName())) return false;
+            if (controller == null || !pkg.equals(Main.controllerPackage(controller))) return false;
             MediaMetadata metadata = controller.getMetadata();
             if (metadata == null) return false;
             String id = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
@@ -226,7 +226,8 @@ final class NextLyrics {
         if (controller == null || callback == null || !LockLyrics.sOfflineCache) return false;
         final Prefetch.Item item = itemOf(controller);
         if (item == null || item.mediaId == null || item.mediaId.isEmpty()) return false;
-        final String pkg = controller.getPackageName();
+        final String pkg = Main.controllerPackage(controller);
+        if (pkg.isEmpty()) return false;
         final Context context = context();
         // Not lyricWork(): a read-ahead holds that thread for the whole of a network search.
         diskWork().post(new Runnable() {
@@ -258,8 +259,10 @@ final class NextLyrics {
         if (controller == null || callback == null) return false;
         Prefetch.Item item = itemOf(controller);
         if (item == null) return false;
+        String pkg = Main.controllerPackage(controller);
+        if (pkg.isEmpty()) return false;
         Context context = context();
-        String key = request(key(controller.getPackageName(), item, context.configuration), context);
+        String key = request(key(pkg, item, context.configuration), context);
         synchronized (READY) {
             if (!LOADING.contains(key)) return false;
             List<LyricsCallback> waiters = WAITERS.get(key);

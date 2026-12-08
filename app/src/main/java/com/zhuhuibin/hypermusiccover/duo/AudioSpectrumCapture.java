@@ -41,7 +41,8 @@ final class AudioSpectrumCapture {
     /** Native island/media data can retain PAUSED across an automatic track change. */
     static boolean mediaPlaying(String packageName, boolean fallback) {
         MediaController controller = Main.miniPlayerSession();
-        if (controller == null || (packageName != null && !packageName.equals(controller.getPackageName())))
+        String activePackage = Main.controllerPackage(controller);
+        if (activePackage.isEmpty() || (packageName != null && !packageName.equals(activePackage)))
             return fallback;
         pollState(controller);
         return liveState == null ? fallback : liveState.getState() == PlaybackState.STATE_PLAYING;
@@ -255,7 +256,7 @@ final class AudioSpectrumCapture {
     static synchronized String describe() {
         return "audioCapture source=" + (playback != null ? "internal-playback" : effect != null ? "output-mix" : "none")
                 + " fftPeak=" + fftPeak + " nonzeroSamples=" + nonzeroSamples + " clients=" + clients.size()
-                + " recoveries=" + recoveries + " session=" + (stateController == null ? "none" : stateController.getPackageName())
+                + " recoveries=" + recoveries + " session=" + (stateController == null ? "none" : Main.controllerPackageOr(stateController, "dead"))
                 + " state=" + (liveState == null ? -1 : liveState.getState()) + "\n" + AudioWaveSync.describe();
     }
 

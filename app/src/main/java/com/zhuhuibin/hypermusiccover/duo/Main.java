@@ -2658,7 +2658,8 @@ public class Main extends XposedModule {
                     } else if ("artinfo".equals(op)) {
                         MediaController controller = pickController(c);
                         MediaMetadata metadata = controller == null ? null : controller.getMetadata();
-                        StringBuilder info = new StringBuilder(controller == null ? "no session" : controller.getPackageName());
+                        StringBuilder info = new StringBuilder(controller == null
+                                ? "no session" : controllerPackageOr(controller, "dead session"));
                         if (metadata != null) {
                             for (String field : new String[]{MediaMetadata.METADATA_KEY_ALBUM_ART,
                                     MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON}) {
@@ -2995,7 +2996,7 @@ public class Main extends XposedModule {
                             java.io.FileOutputStream os = new java.io.FileOutputStream(rf);
                             os.write((raw == null ? "no lyricInfo on "
                                     + (sWatched == null ? "no session"
-                                       : sWatched.getPackageName()) : raw).getBytes("UTF-8"));
+                                       : controllerPackageOr(sWatched, "dead session")) : raw).getBytes("UTF-8"));
                             os.close();
                             rf.setReadable(true, false);
                             setResultData((raw == null ? "none" : raw.length() + " chars")
@@ -3081,7 +3082,7 @@ public class Main extends XposedModule {
                                 String d = (byHand
                                         ? NcmLyrics.describe(qTitle, qArtist, qAlbum, qDur)
                                         : NcmLyrics.describe(w)) + WebLyrics.describe(q)
-                                        + OnlineLyrics.probe(w == null ? null : w.getPackageName(), q);
+                                        + OnlineLyrics.probe(w == null ? null : controllerPackage(w), q);
                                 Xp.log(TAG + "ncm: " + d);
                                 try {
                                     java.io.FileOutputStream os = new java.io.FileOutputStream(out);
@@ -3388,7 +3389,7 @@ public class Main extends XposedModule {
                         out.putBoolean("lockwp", CoverPush.hasLockWallpaper(c));
                         out.putString("track", sCardSelection.key());
                         MediaController mc = sWatched;
-                        out.putString("player", mc == null ? "" : mc.getPackageName());
+                        out.putString("player", controllerPackage(mc));
                         out.putBoolean("mcart", sMcHideArt);
                         out.putBoolean("mclyricart", sMcArtInLyrics);
                         out.putBoolean("mctap", sMcTitleTap);
@@ -3586,7 +3587,7 @@ public class Main extends XposedModule {
                         Xp.log(TAG + "cover: on=" + sCoverMode + " auto=" + sAuto
                                 + " bias=" + sBias + " screen=" + sScreenW + "x" + sScreenH
                                 + " card=" + (sCardKnown ? (sCardShowing ? sCardSelection.key() : "gone") : "unknown")
-                                + " following=" + (sWatched == null ? "none" : sWatched.getPackageName())
+                                + " following=" + (sWatched == null ? "none" : controllerPackageOr(sWatched, "dead"))
                                 + " track=" + sTrackKey);
                         Xp.log(TAG + "card rect: " + sCardL + "," + sCardT + " "
                                 + sCardW + "x" + sCardH + " hideArt=" + sMcHideArt
@@ -5922,7 +5923,7 @@ public class Main extends XposedModule {
 
             }
             if (best != null) {
-                Xp.log(TAG + "media session -> " + best.getPackageName()
+                Xp.log(TAG + "media session -> " + controllerPackageOr(best, "dead")
                         + " (of " + cs.size() + ")");
             }
             return best;
@@ -5932,10 +5933,26 @@ public class Main extends XposedModule {
         }
     }
 
+    static String controllerPackage(MediaController controller) {
+        if (controller == null) return "";
+        try {
+            String pkg = controller.getPackageName();
+            return pkg == null ? "" : pkg;
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    static String controllerPackageOr(MediaController controller, String fallback) {
+        String pkg = controllerPackage(controller);
+        return pkg.isEmpty() ? fallback : pkg;
+    }
+
     static boolean bpmPlayerAllowed(MediaController controller) {
-        if (controller == null) return false;
+        String pkg = controllerPackage(controller);
+        if (pkg.isEmpty()) return false;
         synchronized (sBpmPlayers) {
-            return sBpmPlayers.isEmpty() || sBpmPlayers.contains(controller.getPackageName());
+            return sBpmPlayers.isEmpty() || sBpmPlayers.contains(pkg);
         }
     }
 
@@ -5975,8 +5992,8 @@ public class Main extends XposedModule {
                     Context.MEDIA_SESSION_SERVICE);
             if (msm != null) {
                 for (MediaController controller : msm.getActiveSessions(null)) {
-                    String packageName = controller.getPackageName();
-                    if (!players.containsKey(packageName)) {
+                    String packageName = controllerPackage(controller);
+                    if (!packageName.isEmpty() && !players.containsKey(packageName)) {
                         CharSequence label = pm.getApplicationLabel(
                                 pm.getApplicationInfo(packageName, 0));
                         players.put(packageName, label == null ? packageName : label.toString());
@@ -6027,21 +6044,22 @@ public class Main extends XposedModule {
         MediaController c = controllerFromCard(ctx);
         if (c == null && sCardSelection.allowsSessionFallback()) c = pickController(ctx);
         if (c != null) {
-            MediaMetadata md = "com.spotify.music".equals(c.getPackageName())
+            String pkg = controllerPackage(c);
+            MediaMetadata md = "com.spotify.music".equals(pkg)
                     ? c.getMetadata() : sessionMetadata(c);
             if (md != null) {
                 String actualKey = metadataTrackKey(c, md);
                 if (expectedKey != null && !sameTrack(expectedKey, actualKey)) return null;
-                Bitmap b = bestSessionArt(md, c.getPackageName());
+                Bitmap b = bestSessionArt(md, pkg);
                 if (b != null) {
                     if (sessionBits != null) sessionBits[0] = 1;
-                    Xp.log(TAG + "album art from " + c.getPackageName()
+                    Xp.log(TAG + "album art from " + pkg
                             + " " + b.getWidth() + "x" + b.getHeight() + " \""
                             + md.getString(MediaMetadata.METADATA_KEY_TITLE) + "\"");
                     return b;
                 }
                 if (sessionBits != null) sessionBits[0] = 0;
-                Xp.log(TAG + c.getPackageName() + " carries no art bitmap (uri="
+                Xp.log(TAG + pkg + " carries no art bitmap (uri="
                         + md.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI) + ")");
             }
         }
@@ -6099,14 +6117,15 @@ public class Main extends XposedModule {
         if (controller == null && sCardSelection.allowsSessionFallback()) controller = pickController(ctx);
         if (controller == null) return null;
 
-        MediaMetadata md = fresh || "com.spotify.music".equals(controller.getPackageName())
+        String pkg = controllerPackage(controller);
+        MediaMetadata md = fresh || "com.spotify.music".equals(pkg)
                 ? controller.getMetadata() : sessionMetadata(controller);
         if (md == null) return null;
         String actualKey = metadataTrackKey(controller, md);
 
         if (!sameTrack(key, actualKey)) return null;
 
-        return bestSessionArt(md, controller.getPackageName());
+        return bestSessionArt(md, pkg);
     }
 
     /**
@@ -6423,7 +6442,7 @@ public class Main extends XposedModule {
                 if (thumb == null) {
                     MediaController mc = pickController(c);
                     diag.append(" (session=")
-                        .append(mc == null ? "none" : mc.getPackageName())
+                        .append(mc == null ? "none" : controllerPackageOr(mc, "dead"))
                         .append(" metadata=")
                         .append(mc == null || mc.getMetadata() == null ? "none" : "yes")
                         .append(" cardThumb=").append(cardThumbnail() == null ? "none" : "yes")
@@ -7439,19 +7458,23 @@ public class Main extends XposedModule {
         if (token == null || !mediaSessionAlive(token)) return;
         sSessionLifecycle.destroy(token);
         Runnable reconcile = () -> {
-            boolean retainedCard = token.equals(sCardSelection.token());
-            if (retainedCard) {
-                sCardGeneration.incrementAndGet();
-                sCardSelection.clear();
-                sCardPresent = false;
-                sCardShowing = false;
-                main().removeCallbacks(sCardGone);
-                main().removeCallbacks(sCardRemoved);
-                MiniPlayerRuntime.mediaCardRemoved();
-                applyMediaCard();
-                applyCardState();
+            try {
+                boolean retainedCard = token.equals(sCardSelection.token());
+                if (retainedCard) {
+                    sCardGeneration.incrementAndGet();
+                    sCardSelection.clear();
+                    sCardPresent = false;
+                    sCardShowing = false;
+                    main().removeCallbacks(sCardGone);
+                    main().removeCallbacks(sCardRemoved);
+                    MiniPlayerRuntime.mediaCardRemoved();
+                    applyMediaCard();
+                    applyCardState();
+                }
+                rebindSession();
+            } catch (Throwable t) {
+                Xp.w(TAG + "session teardown failed: " + t);
             }
-            rebindSession();
         };
         if (Looper.myLooper() == Looper.getMainLooper()) reconcile.run();
         else main().post(reconcile);
@@ -9021,7 +9044,7 @@ public class Main extends XposedModule {
                 + " selected=" + (selected == null ? "none" : keyField(selected.key, 0))
                 + "@" + tokenId(selected == null ? null : selected.token)
                 + " selectionGeneration=" + (selected == null ? 0 : selected.generation)
-                + " watched=" + (watched == null ? "none" : watched.getPackageName())
+                + " watched=" + (watched == null ? "none" : controllerPackageOr(watched, "dead"))
                 + "@" + tokenId(watchedToken) + " watchGeneration=" + sSessionLifecycle.watchGeneration()
                 + " identityMatched=" + matched + " sessionArtwork=" + artwork;
     }
@@ -9326,7 +9349,7 @@ public class Main extends XposedModule {
             if (playing) t.pause();
             else t.play();
             Xp.log(TAG + "title tap -> " + (playing ? "pause" : "play")
-                    + " on " + c.getPackageName());
+                    + " on " + controllerPackageOr(c, "dead"));
         } catch (Throwable t) {
             Xp.w(TAG + "title tap failed: " + t);
         }
@@ -10656,10 +10679,14 @@ public class Main extends XposedModule {
     private static final Runnable sCardGone = new Runnable() {
         @Override
         public void run() {
-            sCardShowing = false;
-            noteCard("gone stands, cover mode off");
-            MiniPlayerRuntime.refresh();
-            applyCardState();
+            try {
+                sCardShowing = false;
+                noteCard("gone stands, cover mode off");
+                MiniPlayerRuntime.refresh();
+                applyCardState();
+            } catch (Throwable t) {
+                Xp.w(TAG + "card dismissal failed: " + t);
+            }
         }
     };
 
@@ -10667,9 +10694,13 @@ public class Main extends XposedModule {
     private static final Runnable sCardRemoved = new Runnable() {
         @Override
         public void run() {
-            sCardGeneration.incrementAndGet();
-            sCardPresent = false;
-            MiniPlayerRuntime.mediaCardRemoved();
+            try {
+                sCardGeneration.incrementAndGet();
+                sCardPresent = false;
+                MiniPlayerRuntime.mediaCardRemoved();
+            } catch (Throwable t) {
+                Xp.w(TAG + "card removal failed: " + t);
+            }
         }
     };
 
@@ -10829,7 +10860,7 @@ public class Main extends XposedModule {
         StringBuilder sb = new StringBuilder("=== play queues ===\nprefetch: "
                 + Prefetch.describe());
         for (MediaController c : cs) {
-            sb.append('\n').append(c.getPackageName()).append(": ");
+            sb.append('\n').append(controllerPackageOr(c, "dead")).append(": ");
             List<android.media.session.MediaSession.QueueItem> q;
             try {
                 q = c.getQueue();
@@ -10933,11 +10964,15 @@ public class Main extends XposedModule {
                 sSessionsCb = new MediaSessionManager.OnActiveSessionsChangedListener() {
                     @Override
                     public void onActiveSessionsChanged(List<MediaController> controllers) {
-                        // The one moment the list is handed over for free, and the only evidence
-                        // there is while the card hook has still not fired in this process. The
-                        // last session ending is what the card going away looks like from here.
-                        releaseUnobservedCover(controllers);
-                        rebindSession();
+                        try {
+                            // The one moment the list is handed over for free, and the only evidence
+                            // there is while the card hook has still not fired in this process. The
+                            // last session ending is what the card going away looks like from here.
+                            releaseUnobservedCover(controllers);
+                            rebindSession();
+                        } catch (Throwable t) {
+                            Xp.w(TAG + "active-session callback failed: " + t);
+                        }
                     }
                 };
                 sMsm.addOnActiveSessionsChangedListener(sSessionsCb, null, main());
@@ -10978,47 +11013,64 @@ public class Main extends XposedModule {
                 sMediaCb = new MediaController.Callback() {
                     @Override
                     public void onMetadataChanged(MediaMetadata md) {
-                        if (sWatched == null || !sSessionLifecycle.accepts(watched.getSessionToken(), sWatched.getSessionToken(), watchGeneration)) return;
-                        sWatchedMetadata = new SessionMetadata(watched, md);
-                        TrackName.note(watched.getPackageName(), md);
-                        // Every track change re-reads the state rather than trusting that the
-                        // last callback of a skip was the one that says where it ended up.
-                        MediaController w = sWatched;
-                        if (w != null) updateCoverCardPlayback(w.getPlaybackState());
-                        onMediaUpdate();
-                        CoverPush.watchMetadataArtwork();
+                        try {
+                            if (sWatched == null || !sSessionLifecycle.accepts(watched.getSessionToken(), sWatched.getSessionToken(), watchGeneration)) return;
+                            sWatchedMetadata = new SessionMetadata(watched, md);
+                            String pkg = controllerPackage(watched);
+                            if (!pkg.isEmpty()) TrackName.note(pkg, md);
+                            // Every track change re-reads the state rather than trusting that the
+                            // last callback of a skip was the one that says where it ended up.
+                            MediaController w = sWatched;
+                            if (w != null) updateCoverCardPlayback(w.getPlaybackState());
+                            onMediaUpdate();
+                            CoverPush.watchMetadataArtwork();
+                        } catch (Throwable t) {
+                            Xp.w(TAG + "metadata callback failed: " + t);
+                        }
                     }
 
                     @Override
                     public void onPlaybackStateChanged(PlaybackState state) {
-                        if (sWatched == null || !sSessionLifecycle.accepts(watched.getSessionToken(), sWatched.getSessionToken(), watchGeneration)) return;
-                        LockLyrics.onPlaybackState(state);
-                        updateCoverCardPlayback(state);
-                        MiniPlayerRuntime.refresh();
+                        try {
+                            if (sWatched == null || !sSessionLifecycle.accepts(watched.getSessionToken(), sWatched.getSessionToken(), watchGeneration)) return;
+                            LockLyrics.onPlaybackState(state);
+                            updateCoverCardPlayback(state);
+                            MiniPlayerRuntime.refresh();
+                        } catch (Throwable t) {
+                            Xp.w(TAG + "playback callback failed: " + t);
+                        }
                     }
 
                     @Override
                     public void onQueueChanged(List<android.media.session.MediaSession.QueueItem> queue) {
-                        if (sWatched == null
-                                || !sSessionLifecycle.accepts(watched.getSessionToken(), sWatched.getSessionToken(), watchGeneration)) {
-                            return;
+                        try {
+                            if (sWatched == null
+                                    || !sSessionLifecycle.accepts(watched.getSessionToken(), sWatched.getSessionToken(), watchGeneration)) {
+                                return;
+                            }
+                            // Spotify can reshuffle without changing the current metadata. Its queue
+                            // callback is still enough to refresh and warm the newly adjacent track.
+                            Prefetch.onTrack(watched);
+                        } catch (Throwable t) {
+                            Xp.w(TAG + "queue callback failed: " + t);
                         }
-                        // Spotify can reshuffle without changing the current metadata. Its queue
-                        // callback is still enough to refresh and warm the newly adjacent track.
-                        Prefetch.onTrack(watched);
                     }
 
                     @Override
                     public void onSessionDestroyed() {
-                        // Destruction is a fact about this token even after its watcher retired.
-                        // mediaSessionDestroyed only clears the card if it still owns that token.
-                        mediaSessionDestroyed(watched.getSessionToken());
+                        try {
+                            // Destruction is a fact about this token even after its watcher retired.
+                            // mediaSessionDestroyed only clears the card if it still owns that token.
+                            mediaSessionDestroyed(watched.getSessionToken());
+                        } catch (Throwable t) {
+                            Xp.w(TAG + "session-destroyed callback failed: " + t);
+                        }
                     }
                 };
                 try {
                     c.registerCallback(sMediaCb, main());
                     sWatchedMetadata = new SessionMetadata(c, c.getMetadata());
-                    Xp.log(TAG + "following " + c.getPackageName());
+                    Xp.log(TAG + "following " + controllerPackageOr(c, "dead"));
                 } catch (Throwable t) {
                     Xp.w(TAG + "registerCallback failed: " + t);
                 }
@@ -11065,8 +11117,12 @@ public class Main extends XposedModule {
     private static final Runnable sRecheckPlayback = new Runnable() {
         @Override
         public void run() {
-            MediaController w = sWatched;
-            updateCoverCardPlayback(w == null ? null : w.getPlaybackState());
+            try {
+                MediaController w = sWatched;
+                updateCoverCardPlayback(w == null ? null : w.getPlaybackState());
+            } catch (Throwable t) {
+                Xp.w(TAG + "playback recheck failed: " + t);
+            }
         }
     };
 
@@ -11114,16 +11170,20 @@ public class Main extends XposedModule {
         if (controller == null) return null;
         SessionMetadata cached = sWatchedMetadata;
         if (cached != null && controller.getSessionToken().equals(cached.token)) return cached.metadata;
-        return controller.getMetadata();
+        try {
+            return controller.getMetadata();
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static String metadataTrackKey(MediaController controller, MediaMetadata md) {
-        if (md == null) return controller.getPackageName();
-        String title = ArtworkTrackIdentity.title(controller.getPackageName(),
-                md.getString(MediaMetadata.METADATA_KEY_TITLE), md.getString(MediaMetadata.METADATA_KEY_ARTIST));
-        return controller.getPackageName() + "|" + title
-                + "|" + md.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                + "|" + md.getString(MediaMetadata.METADATA_KEY_ALBUM);
+        String pkg = controllerPackage(controller);
+        if (md == null) return ArtworkTrackIdentity.sessionKey(pkg, false, null, null, null);
+        return ArtworkTrackIdentity.sessionKey(pkg, true,
+                md.getString(MediaMetadata.METADATA_KEY_TITLE),
+                md.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                md.getString(MediaMetadata.METADATA_KEY_ALBUM));
     }
 
     private static String trackKey(MediaController c) {
@@ -11138,7 +11198,7 @@ public class Main extends XposedModule {
             controller = pickController(ctx);
         }
         MediaMetadata md = controller == null ? null
-                : "com.spotify.music".equals(controller.getPackageName())
+                : "com.spotify.music".equals(controllerPackage(controller))
                 ? controller.getMetadata() : sessionMetadata(controller);
         return ArtworkTrackIdentity.entryKey(sCardSelection.key(), controller == null ? ""
                 : metadataTrackKey(controller, md));
@@ -11222,13 +11282,10 @@ public class Main extends XposedModule {
         // The user tapped the cover away and the card is still up. The one case where "there is
         // a card" must not mean "put the cover back".
         if (sTapSuppressed) return;
-        String key = sCardSelection.key().isEmpty() ? trackKey(sWatched) : sCardSelection.key();
         // A player's card can report an older item during rapid skips. Prefer the live
         // session of that same player, keeping the card fallback for missing metadata.
-        String sessionKey = trackKey(sWatched);
-        String sessionTitle = keyField(sessionKey, 1);
-        if (!sessionTitle.isEmpty() && !"null".equals(sessionTitle)
-                && keyField(sessionKey, 0).equals(keyField(key, 0))) key = sessionKey;
+        String key = ArtworkTrackIdentity.activeKey(sCardSelection.key(), trackKey(sWatched));
+        if (key.isEmpty()) return;
         // One track, several keys. The string itself changes under a track that has not: the
         // card's own key is pkg|song|artist and the session fallback appends the album, so the
         // moment the card is torn down and rebuilt - which is what a wake from the AOD is - the
@@ -11320,7 +11377,9 @@ public class Main extends XposedModule {
                         sTrackKey = musicScene ? artworkEntryTrackKey() : "";
                         // Only where it can be seen: off the lock screen the pose is settled
                         // without starting a spring that has no display frames to finish it.
-                        boolean seen = animate && screenOn() && onKeyguardNow();
+                        boolean seen = WallpaperHandoffPolicy.animateLockClock(
+                                animate, screenOn(), keyguardShowing(),
+                                MiniPlayerScene.INSTANCE.getKeyguardGoingAway(), onKeyguardNow());
                         if (!musicScene) exitCoverMode(seen);
                         else if (!sCoverMode) enterCoverMode(seen);
                         else refreshCoverGeometry();
@@ -11384,7 +11443,9 @@ public class Main extends XposedModule {
      * next wake brings the clock in, as it does for the cover.
      */
     static void onImmersive(boolean on) {
-        boolean visible = screenOn() && onKeyguardNow();
+        boolean visible = WallpaperHandoffPolicy.animateLockClock(
+                true, screenOn(), keyguardShowing(),
+                MiniPlayerScene.INSTANCE.getKeyguardGoingAway(), onKeyguardNow());
         if (on) LockHold.take(LockHold.Owner.IMMERSIVE, visible, "immersive");
         else LockHold.give(LockHold.Owner.IMMERSIVE, visible);
     }
@@ -11434,9 +11495,9 @@ public class Main extends XposedModule {
      * the timer at all. What the timer covers is everything in between, which is all frames.
      */
     private static final long SYS_READ_MS = 150L;
-    private static long sSysReadAt;
-    private static boolean sSysLocked;
-    private static boolean sSysInteractive;
+    private static volatile long sSysReadAt;
+    private static volatile boolean sSysLocked;
+    private static volatile boolean sSysInteractive;
 
     private static void refreshSysReads() {
         long now = android.os.SystemClock.uptimeMillis();

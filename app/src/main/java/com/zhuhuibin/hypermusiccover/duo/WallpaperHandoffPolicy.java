@@ -9,5 +9,13 @@ final class WallpaperHandoffPolicy {
                                   boolean goingAway, boolean aod) {
         return fadeCoverWallpaper(cover, nativeBackdrop) && locked && !goingAway && aod;
     }
+    static boolean animateLockClock(boolean requested, boolean screenOn, boolean locked,
+                                    boolean goingAway, boolean containerShown) {
+        return requested && screenOn && locked && !goingAway && containerShown;
+    }
+    static boolean fadeWallpaperPush(boolean fadeEnabled, boolean screenOn, boolean locked,
+                                     boolean goingAway) {
+        return fadeEnabled && screenOn && locked && !goingAway;
+    }
     private WallpaperHandoffPolicy() {}
 }

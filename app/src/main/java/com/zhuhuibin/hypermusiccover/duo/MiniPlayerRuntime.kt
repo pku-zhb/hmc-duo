@@ -14071,7 +14071,9 @@ private class MiniPlayerController(
 
     /** The session and track the music island is showing; a new one starts its artwork afresh. */
     private fun trackMusic(current: MediaController) {
-        if (MiniPlayerRuntime.observeSession(current.sessionToken, current.packageName)) {
+        val pkg = Main.controllerPackage(current)
+        if (pkg.isEmpty()) return
+        if (MiniPlayerRuntime.observeSession(current.sessionToken, pkg)) {
             cachedCover = null
             // Another player: its artwork, not the last one's.
             thumbShown = null
@@ -14080,8 +14082,8 @@ private class MiniPlayerController(
         val metadata = metadataOf(current)
         // The song, not the title: Salt, 汽水 and QQ sing into TITLE, and every line threw the
         // artwork away as a track change (#47, #56).
-        val track = TrackName.songKey(current.packageName, metadata).ifEmpty {
-            current.packageName + "|" + metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+        val track = TrackName.songKey(pkg, metadata).ifEmpty {
+            pkg + "|" + metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
         }
         if (track != lastTrack) {
             if (lastTrack.isNotEmpty()) {

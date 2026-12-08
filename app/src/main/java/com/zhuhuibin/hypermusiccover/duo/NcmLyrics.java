@@ -121,17 +121,17 @@ final class NcmLyrics {
             dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
         } catch (Throwable ignored) {
         }
+        String pkg = Main.controllerPackage(c);
         // A player singing into TITLE: the song and singer as ARTIST spells them (TrackName).
         try {
-            String[] sung = TrackName.searchName(c.getPackageName(), md);
+            String[] sung = pkg.isEmpty() ? null : TrackName.searchName(pkg, md);
             if (sung != null) {
                 title = sung[0];
                 artist = sung[1];
             }
         } catch (Throwable ignored) {
         }
-        String pkg = c.getPackageName();
-        boolean qq = pkg != null && pkg.startsWith("com.tencent.qqmusic");
+        boolean qq = pkg.startsWith("com.tencent.qqmusic");
         // QQ 音乐 publishes 60000 for the length of every song now, the whole way through
         // (2026-10-07, 打上花火, aLIEz, 夢灯籠 - all a minute). Taken at its word, every right
         // answer lost 30 points for being four minutes long and nothing passed.

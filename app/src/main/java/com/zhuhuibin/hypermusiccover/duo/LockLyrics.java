@@ -1320,10 +1320,7 @@ final class LockLyrics {
 
     static String activePlayerPackage() {
         if (sDemo) return "";
-        MediaController controller = sController;
-        if (controller == null) return "";
-        String pkg = controller.getPackageName();
-        return pkg == null ? "" : pkg;
+        return Main.controllerPackage(sController);
     }
 
     static boolean playing() {
@@ -1338,7 +1335,7 @@ final class LockLyrics {
     static void onTrack(String key, MediaController c) {
         key = lyricKey(key, c);
         sController = c;
-        sReadyPkg = c == null || c.getPackageName() == null ? "" : c.getPackageName();
+        sReadyPkg = Main.controllerPackage(c);
         sReadyMediaId = mediaIdOf(c);
         readState(true);
         if (sDemo) {
@@ -1844,12 +1841,14 @@ final class LockLyrics {
         try {
             android.media.MediaMetadata md = Main.sessionMetadata(c);
             if (md == null) return fallback;
+            String pkg = Main.controllerPackage(c);
+            if (pkg.isEmpty()) return fallback;
             String album = md.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM);
-            String artist = TrackName.singer(c.getPackageName(),
+            String artist = TrackName.singer(pkg,
                     md.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST), album);
             long dur = md.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION);
             if (artist == null && album == null && dur <= 0) return fallback;
-            return c.getPackageName() + "|" + artist + "|" + album + "|" + dur;
+            return pkg + "|" + artist + "|" + album + "|" + dur;
         } catch (Throwable t) {
             return fallback;
         }
@@ -2842,7 +2841,7 @@ final class LockLyrics {
     @android.annotation.SuppressLint("WrongConstant")
     static String dumpMetadata(android.content.Context ctx, MediaController c) {
         if (c == null) return "no session";
-        StringBuilder sb = new StringBuilder(c.getPackageName());
+        StringBuilder sb = new StringBuilder(Main.controllerPackageOr(c, "dead session"));
         try {
             android.media.MediaMetadata md = Main.sessionMetadata(c);
             if (md == null) return sb.append(" no metadata").toString();
